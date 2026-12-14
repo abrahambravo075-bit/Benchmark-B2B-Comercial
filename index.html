@@ -71,6 +71,23 @@
         input.margin-edit::-webkit-outer-spin-button,
         input.margin-edit::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
         input.margin-edit { -moz-appearance: textfield; }
+
+        /* Scroller Ejecutivo Dinámico (Marquee / Ticker continuo con pausa al hover) */
+        @keyframes execTickerScroll {
+            0% { transform: translateX(0%); }
+            100% { transform: translateX(-50%); }
+        }
+        .exec-ticker-track {
+            display: flex;
+            width: max-content;
+            animation: execTickerScroll 36s linear infinite;
+        }
+        .exec-ticker-wrapper:hover .exec-ticker-track {
+            animation-play-state: paused;
+        }
+        .exec-ticker-paused {
+            animation-play-state: paused !important;
+        }
     </style>
 </head>
 <body class="dark:bg-navy-950 dark:text-slate-100 bg-slate-100 text-slate-800 min-h-screen font-sans flex flex-col transition-colors duration-300">
@@ -105,6 +122,26 @@
             </div>
         </div>
     </header>
+
+    <!-- Scroller Ejecutivo Dinámico (Resumen en tiempo real) -->
+    <div class="border-b border-slate-300 dark:border-white/10 bg-slate-200/80 dark:bg-[#090f1d] px-4 py-2">
+        <div class="max-w-[1600px] mx-auto flex items-center gap-3">
+            <div class="flex items-center space-x-1.5 bg-blue-600/15 border border-blue-500/30 text-blue-500 px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider shrink-0">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span>Resumen Ejecutivo</span>
+            </div>
+
+            <div class="exec-ticker-wrapper overflow-hidden flex-1 relative">
+                <div id="execTickerTrack" class="exec-ticker-track items-center gap-6 text-xs">
+                    <span class="opacity-70">Carga un archivo Excel para activar el resumen ejecutivo dinámico de precios, brechas y oportunidades B2B.</span>
+                </div>
+            </div>
+
+            <button onclick="toggleTickerPause()" id="btnTickerToggle" class="p-1.5 rounded-md bg-slate-300/70 dark:bg-navy-900 border border-slate-300 dark:border-white/10 hover:opacity-80 transition shrink-0" title="Pausar / Reanudar Scroller">
+                <i data-lucide="pause" id="tickerIcon" class="w-3.5 h-3.5"></i>
+            </button>
+        </div>
+    </div>
 
     <!-- Contenido Principal -->
     <main class="flex-1 p-6 space-y-6 max-w-[1600px] mx-auto w-full">
@@ -204,29 +241,29 @@
             </div>
         </section>
 
-        <!-- Seccion de Gráficos -->
-        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div class="glass-panel p-5 rounded-2xl space-y-4">
-                <div class="flex justify-between items-center">
+        <!-- Sección de Gráficos (Alineados simétricamente con ejes y paddings uniformes) -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+            <div class="glass-panel p-5 rounded-2xl flex flex-col justify-between space-y-3 min-w-0">
+                <div class="flex justify-between items-center min-h-[28px]">
                     <h2 class="text-sm font-semibold flex items-center space-x-2">
-                        <i data-lucide="bar-chart-3" class="w-4 h-4 text-blue-500"></i>
+                        <i data-lucide="bar-chart-3" class="w-4 h-4 text-blue-500 shrink-0"></i>
                         <span>Precios B2B: PP Propio vs Promedios Mercado por Canal</span>
                     </h2>
                 </div>
-                <div class="h-72 relative">
+                <div class="h-80 w-full relative">
                     <canvas id="chartPreciosCanal"></canvas>
                     <p id="chart1Empty" class="absolute inset-0 flex items-center justify-center text-xs opacity-60">Sin datos. Carga un archivo Excel.</p>
                 </div>
             </div>
 
-            <div class="glass-panel p-5 rounded-2xl space-y-4">
-                <div class="flex justify-between items-center">
+            <div class="glass-panel p-5 rounded-2xl flex flex-col justify-between space-y-3 min-w-0">
+                <div class="flex justify-between items-center min-h-[28px]">
                     <h2 class="text-sm font-semibold flex items-center space-x-2">
-                        <i data-lucide="pie-chart" class="w-4 h-4 text-emerald-500"></i>
+                        <i data-lucide="line-chart" class="w-4 h-4 text-emerald-500 shrink-0"></i>
                         <span>Variación % vs Promedio B2B General</span>
                     </h2>
                 </div>
-                <div class="h-72 relative">
+                <div class="h-80 w-full relative">
                     <canvas id="chartVariacion"></canvas>
                     <p id="chart2Empty" class="absolute inset-0 flex items-center justify-center text-xs opacity-60">Sin datos. Carga un archivo Excel.</p>
                 </div>
@@ -260,6 +297,7 @@
                             <th class="p-3 text-center">Dif. % vs Prom.</th>
                             <th class="p-3 text-center">Posicionamiento</th>
                             <th class="p-3 text-right text-emerald-500 font-bold bg-emerald-500/10">Margen Sugerido B2B</th>
+                            <th class="p-3 text-right text-amber-500 font-bold bg-amber-500/10" title="Costo máximo objetivo para alcanzar tu % de margen actual al Precio Sugerido Competitivo">Costo Objetivo Rentable</th>
                             <th class="p-3 text-right text-blue-500 font-bold bg-blue-500/10">Precio Sugerido Competitivo</th>
                         </tr>
                     </thead>
@@ -349,6 +387,7 @@
         let selectedDate = 'all';
         let selectedCategory = 'all';
         let isRawTableVisible = false;
+        let isTickerPaused = false;
         let chart1, chart2;
         let currentBenchmark = [];
 
@@ -359,6 +398,11 @@
             if (val === null || val === undefined || isNaN(val)) return '-';
             return 'C$ ' + Number(val).toLocaleString('es-NI', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         };
+
+        function shortLabel(str, maxLen = 15) {
+            const s = String(str || '').trim();
+            return s.length > maxLen ? s.substring(0, maxLen - 1) + '…' : s;
+        }
 
         function parseNum(val) {
             if (val === null || val === undefined) return 0;
@@ -374,7 +418,6 @@
                 return dateVal.toISOString().substring(0, 10);
             }
             if (typeof dateVal === 'number') {
-                // Serial de fecha de Excel
                 const utc_days = Math.floor(dateVal - 25569);
                 const utc_value = utc_days * 86400;
                 const date_info = new Date(utc_value * 1000);
@@ -383,6 +426,82 @@
             let s = String(dateVal).trim();
             if (s.length >= 10) return s.substring(0, 10);
             return s;
+        }
+
+        function toggleTickerPause() {
+            isTickerPaused = !isTickerPaused;
+            const track = document.getElementById('execTickerTrack');
+            const icon = document.getElementById('tickerIcon');
+            if (track) track.classList.toggle('exec-ticker-paused', isTickerPaused);
+            if (icon) {
+                icon.setAttribute('data-lucide', isTickerPaused ? 'play' : 'pause');
+                lucide.createIcons();
+            }
+        }
+
+        function renderExecutiveScroller(data, filteredRecords) {
+            const track = document.getElementById('execTickerTrack');
+            if (!track) return;
+
+            if (!data || data.length === 0) {
+                track.style.animation = 'none';
+                track.innerHTML = `<span class="opacity-70">Carga un archivo Excel para activar el resumen ejecutivo dinámico de precios, brechas y oportunidades B2B.</span>`;
+                return;
+            }
+
+            const totalProds = data.length;
+            const overPriced = data.filter(d => d.difPerc !== null && d.difPerc > 5);
+            const underPriced = data.filter(d => d.difPerc !== null && d.difPerc < -5);
+            const aligned = data.filter(d => d.difPerc !== null && d.difPerc >= -5 && d.difPerc <= 5);
+
+            // Producto con mayor sobreprecio y mayor oportunidad de margen
+            const validDifs = data.filter(d => d.difPerc !== null);
+            const maxOver = validDifs.length ? [...validDifs].sort((a, b) => b.difPerc - a.difPerc)[0] : null;
+            const maxUnder = validDifs.length ? [...validDifs].sort((a, b) => a.difPerc - b.difPerc)[0] : null;
+
+            // Promedios globales del filtro actual
+            const validPP = data.map(d => d.ppB2B).filter(v => v !== null && !isNaN(v));
+            const validMkt = data.map(d => {
+                if (currentChannel === 'Moderno' && d.promModerno) return d.promModerno;
+                if (currentChannel === 'Tradicional' && d.promTradicional) return d.promTradicional;
+                return d.promGeneral;
+            }).filter(v => v !== null && !isNaN(v));
+
+            const avgPP = validPP.length ? validPP.reduce((a, b) => a + b, 0) / validPP.length : null;
+            const avgMkt = validMkt.length ? validMkt.reduce((a, b) => a + b, 0) / validMkt.length : null;
+            const avgBrecha = validDifs.length ? validDifs.reduce((a, b) => a + b.difPerc, 0) / validDifs.length : null;
+
+            const canalLabel = currentChannel === 'all' ? 'Todos los Canales' : `Canal ${currentChannel}`;
+
+            const items = [
+                `<span class="inline-flex items-center gap-1.5"><strong class="text-blue-400">Vista activa:</strong> ${esc(canalLabel)} · <strong>${totalProds}</strong> SKUs analizados (${filteredRecords.length} registros)</span>`,
+                `<span class="inline-flex items-center gap-1.5"><strong class="text-sky-400">PP B2B Propio Prom.:</strong> ${formatMoney(avgPP)} vs <strong class="text-emerald-400">Mercado Prom.:</strong> ${formatMoney(avgMkt)}</span>`,
+                `<span class="inline-flex items-center gap-1.5"><strong class="text-amber-400">Brecha Global:</strong> ${avgBrecha !== null ? (avgBrecha > 0 ? '+' : '') + avgBrecha.toFixed(1) + '%' : '-'}</span>`,
+                `<span class="inline-flex items-center gap-1.5"><span class="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-400 font-semibold">${aligned.length} Alineados</span> <span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-400 font-semibold">${overPriced.length} Sobre Promedio</span> <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-semibold">${underPriced.length} Bajo Promedio</span></span>`
+            ];
+
+            if (maxOver && maxOver.difPerc > 0) {
+                items.push(`<span class="inline-flex items-center gap-1.5"><strong class="text-rose-400">Mayor Sobreprecio:</strong> ${esc(maxOver.producto)} (<strong>+${maxOver.difPerc.toFixed(1)}%</strong> · PP ${formatMoney(maxOver.ppB2B)})</span>`);
+            }
+            if (maxUnder && maxUnder.difPerc < 0) {
+                items.push(`<span class="inline-flex items-center gap-1.5"><strong class="text-emerald-400">Mayor Oportunidad Margen:</strong> ${esc(maxUnder.producto)} (<strong>${maxUnder.difPerc.toFixed(1)}%</strong> vs mercado)</span>`);
+            }
+
+            // Cada producto con su variación puntual
+            data.forEach(d => {
+                if (d.difPerc !== null) {
+                    const colorClass = d.difPerc > 5 ? 'text-rose-400' : (d.difPerc < -5 ? 'text-emerald-400' : 'text-blue-400');
+                    items.push(`<span class="inline-flex items-center gap-1 opacity-90"><span class="font-semibold">${esc(d.producto)}:</span> PP ${formatMoney(d.ppB2B)} <span class="font-bold ${colorClass}">(${d.difPerc > 0 ? '+' : ''}${d.difPerc.toFixed(1)}%)</span></span>`);
+                }
+            });
+
+            const singleBatch = items.map(html => `${html}<span class="opacity-30">•</span>`).join('');
+            // Duplicamos el bloque para que el desplazamiento continuo sea fluido sin cortes
+            track.innerHTML = `<div class="flex items-center gap-6 pr-6">${singleBatch}</div><div class="flex items-center gap-6 pr-6" aria-hidden="true">${singleBatch}</div>`;
+            track.style.animation = '';
+            // Ajustar velocidad proporcional a la cantidad de ítems
+            const duration = Math.max(28, items.length * 4.5);
+            track.style.animationDuration = `${duration}s`;
         }
 
         function toggleRawTable() {
@@ -458,7 +577,6 @@
             recalculateAndRender();
         }
 
-        // Edición del margen por producto desde la matriz
         function setProductMargin(idx, value) {
             const item = currentBenchmark[idx];
             if (!item) return;
@@ -561,6 +679,7 @@
                 }
             }
 
+            renderExecutiveScroller(calculatedBenchmark, filteredRecords);
             renderTable(calculatedBenchmark);
             renderCharts(calculatedBenchmark);
             renderProposals(calculatedBenchmark);
@@ -573,7 +692,7 @@
             tbody.innerHTML = '';
 
             if (data.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="12" class="p-8 text-center opacity-60">Sin datos. Carga tu archivo Excel con el botón "Cargar Excel" para ver la matriz.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="13" class="p-8 text-center opacity-60">Sin datos. Carga tu archivo Excel con el botón "Cargar Excel" para ver la matriz.</td></tr>`;
                 return;
             }
 
@@ -595,6 +714,7 @@
 
                 let margenSugeridoText = 'N/A';
                 let precioSugeridoText = '-';
+                let costoRentableCellHtml = `<td class="p-3 text-right font-bold text-amber-500 bg-amber-500/5">-</td>`;
                 let isNegativeMargin = false;
 
                 if (targetProm && item.costoCK !== null) {
@@ -602,6 +722,25 @@
                     margenSugeridoText = sugeridoVal.toFixed(1) + '%';
                     precioSugeridoText = formatMoney(targetProm);
                     if (sugeridoVal < 0) isNegativeMargin = true;
+                }
+
+                if (targetProm && item.margen !== null && item.margen > 0 && item.margen < 1) {
+                    const costoObjetivo = targetProm * (1 - item.margen);
+                    const deltaCosto = item.costoCK !== null ? (costoObjetivo - item.costoCK) : null;
+                    let deltaBadge = '';
+                    if (deltaCosto !== null) {
+                        if (deltaCosto < -0.01) {
+                            deltaBadge = `<div class="text-[10px] text-rose-400 font-semibold mt-0.5">Reducir ${formatMoney(Math.abs(deltaCosto))}</div>`;
+                        } else {
+                            deltaBadge = `<div class="text-[10px] text-emerald-500 font-semibold mt-0.5">En meta (+${formatMoney(deltaCosto)})</div>`;
+                        }
+                    }
+                    costoRentableCellHtml = `
+                        <td class="p-3 text-right bg-amber-500/5">
+                            <div class="font-bold text-amber-500">${formatMoney(costoObjetivo)}</div>
+                            ${deltaBadge}
+                        </td>
+                    `;
                 }
 
                 let margenCellHtml = `<td class="p-3 text-right font-bold text-emerald-500 bg-emerald-500/5">${margenSugeridoText}</td>`;
@@ -646,6 +785,7 @@
                     </td>
                     <td class="p-3 text-center">${posBadge}</td>
                     ${margenCellHtml}
+                    ${costoRentableCellHtml}
                     ${precioSugeridoCellHtml}
                 `;
                 tbody.appendChild(tr);
@@ -738,7 +878,8 @@
         }
 
         function renderCharts(data) {
-            const labels = data.map(d => d.producto);
+            const fullLabels = data.map(d => d.producto);
+            const labels = data.map(d => shortLabel(d.producto, 15));
             const ppB2BData = data.map(d => d.ppB2B);
             const promGenData = data.map(d => d.promGeneral);
             const promModData = data.map(d => d.promModerno);
@@ -755,8 +896,22 @@
             if (empty) return;
 
             const isDark = document.documentElement.classList.contains('dark');
-            const gridColor = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
+            const gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
             const textColor = isDark ? '#94a3b8' : '#64748b';
+
+            // Alineación simétrica para que las barras y líneas no queden desplazadas
+            const sharedLayoutPadding = { top: 8, right: 16, bottom: 4, left: 4 };
+            const sharedXScale = {
+                offset: true,
+                ticks: {
+                    color: textColor,
+                    font: { size: 10 },
+                    maxRotation: 35,
+                    minRotation: 35,
+                    autoSkip: false
+                },
+                grid: { color: gridColor }
+            };
 
             const el1 = document.getElementById('chartPreciosCanal');
             if (el1) {
@@ -768,17 +923,38 @@
                         datasets: [
                             { label: 'PP B2B Propio', data: ppB2BData, backgroundColor: 'rgba(14, 165, 233, 0.85)', borderRadius: 4 },
                             { label: 'Prom. B2B General', data: promGenData, backgroundColor: 'rgba(16, 185, 129, 0.8)', borderRadius: 4 },
-                            { label: 'Prom. B2B Moderno', data: promModData, backgroundColor: 'rgba(168, 85, 247, 0.6)', borderRadius: 4, hidden: currentChannel === 'Tradicional' },
-                            { label: 'Prom. B2B Tradicional', data: promTradData, backgroundColor: 'rgba(245, 158, 11, 0.6)', borderRadius: 4, hidden: currentChannel === 'Moderno' }
+                            { label: 'Prom. B2B Moderno', data: promModData, backgroundColor: 'rgba(168, 85, 247, 0.65)', borderRadius: 4, hidden: currentChannel === 'Tradicional' },
+                            { label: 'Prom. B2B Tradicional', data: promTradData, backgroundColor: 'rgba(245, 158, 11, 0.65)', borderRadius: 4, hidden: currentChannel === 'Moderno' }
                         ]
                     },
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
-                        plugins: { legend: { labels: { color: textColor, font: { size: 10 } } } },
+                        layout: { padding: sharedLayoutPadding },
+                        plugins: {
+                            legend: {
+                                position: 'top',
+                                align: 'center',
+                                labels: { color: textColor, font: { size: 10 }, boxWidth: 12, padding: 10 }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    title: (items) => fullLabels[items[0].dataIndex] || ''
+                                }
+                            }
+                        },
                         scales: {
-                            x: { ticks: { color: textColor, font: { size: 9 } }, grid: { color: gridColor } },
-                            y: { ticks: { color: textColor, font: { size: 10 } }, grid: { color: gridColor } }
+                            x: sharedXScale,
+                            y: {
+                                beginAtZero: true,
+                                afterFit: (axis) => { axis.width = 62; },
+                                ticks: {
+                                    color: textColor,
+                                    font: { size: 10 },
+                                    callback: v => 'C$' + Number(v).toLocaleString('es-NI', { maximumFractionDigits: 0 })
+                                },
+                                grid: { color: gridColor }
+                            }
                         }
                     }
                 });
@@ -799,17 +975,39 @@
                             backgroundColor: 'rgba(244, 63, 94, 0.1)',
                             fill: true,
                             tension: 0.3,
-                            pointRadius: 6,
+                            pointRadius: 5,
+                            pointHoverRadius: 7,
                             pointBackgroundColor: variations.map(v => v > 5 ? '#f43f5e' : (v < -5 ? '#10b981' : '#38bdf8'))
                         }]
                     },
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
-                        plugins: { legend: { labels: { color: textColor, font: { size: 10 } } } },
+                        layout: { padding: sharedLayoutPadding },
+                        plugins: {
+                            legend: {
+                                position: 'top',
+                                align: 'center',
+                                labels: { color: textColor, font: { size: 10 }, boxWidth: 12, padding: 10 }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    title: (items) => fullLabels[items[0].dataIndex] || '',
+                                    label: (item) => `${item.dataset.label}: ${item.parsed.y > 0 ? '+' : ''}${item.parsed.y}%`
+                                }
+                            }
+                        },
                         scales: {
-                            x: { ticks: { color: textColor, font: { size: 9 } }, grid: { color: gridColor } },
-                            y: { ticks: { color: textColor, font: { size: 10 }, callback: v => v + '%' }, grid: { color: gridColor } }
+                            x: sharedXScale,
+                            y: {
+                                afterFit: (axis) => { axis.width = 62; },
+                                ticks: {
+                                    color: textColor,
+                                    font: { size: 10 },
+                                    callback: v => v + '%'
+                                },
+                                grid: { color: gridColor }
+                            }
                         }
                     }
                 });
@@ -835,7 +1033,6 @@
                     // 1. Leer costos y márgenes de la pestaña "Dashboard Benchmark"
                     const dashSheet = workbook.Sheets['Dashboard Benchmark'] || workbook.Sheets[workbook.SheetNames[1]];
                     if (dashSheet) {
-                        // range:0 no ayuda si la hoja empieza en B; por eso se ubican las columnas por NOMBRE de encabezado
                         const dashJson = XLSX.utils.sheet_to_json(dashSheet, { header: 1, defval: null });
                         let dHeader = -1, dProd = -1, dCosto = -1, dMargen = -1;
                         for (let i = 0; i < dashJson.length; i++) {
@@ -856,7 +1053,6 @@
                                 const costoVal = parseNum(row[dCosto]);
                                 if (prodName && costoVal > 0) {
                                     newCostosMap[prodName] = costoVal;
-                                    // Margen inicial desde el Excel (0.13 ó 13 => 13%)
                                     let m = dMargen !== -1 ? parseNum(row[dMargen]) : 0;
                                     if (m > 0 && m < 1) m = m * 100;
                                     if (m > 0 && m < 100) newMargenesMap[prodName] = m / 100;
@@ -917,7 +1113,6 @@
                     }
 
                     if (allRawRecords.length > 0) {
-                        // Reemplaza todo lo anterior con lo del archivo cargado
                         rawDatabase = allRawRecords;
                         costosCKMap = newCostosMap;
                         margenesMap = newMargenesMap;
@@ -937,7 +1132,7 @@
                     console.error(err);
                     alert("Error al leer el archivo Excel.");
                 }
-                input.value = ''; // permite volver a cargar el mismo archivo
+                input.value = '';
             };
             reader.readAsArrayBuffer(file);
         });
